@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>动态多生命周期 LCA-MFA 耦合模型计算器</title>
+
+<!-- KaTeX for formula rendering -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+<!-- Chart.js for visualization -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+:root {
+  --primary: #1a3a5c;
+  --accent:  #2c7bb6;
+  --accent2: #1b9e77;
+  --bg:      #f4f6f9;
+  --card:    #ffffff;
+  --border:  #d0d7e2;
+  --text:    #1e2a38;
+  --muted:   #6b7c93;
+  --danger:  #c0392b;
+  --success: #27ae60;
+  --warn:    #e67e22;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.65;
+  font-size: 14px;
+}
+
+/* ── Navigation ── */
+nav {
+  background: var(--primary);
+  position: sticky; top: 0; z-index: 200;
+  box-shadow: 0 2px 8px rgba(0,0,0,.25);
+}
+nav ul { list-style: none; display: flex; overflow-x: auto; padding: 0 12px; }
+nav a {
+  display: block; padding: 11px 14px;
+  color: rgba(255,255,255,.78); text-decoration: none;
+  font-size: 12.5px; white-space: nowrap;
+  transition: background .18s, color .18s;
+}
+nav a:hover { color: #fff; background: rgba(255,255,255,.12); }
+
+/* ── Page layout ── */
+.page { max-width: 1280px; margin: 0 auto; padding: 20px 18px 50px; }
+
+/* ── Header ── */
+.page-header {
+  background: linear-gradient(135deg, var(--primary) 0%, #2c5f8a 100%);
+  color: #fff; padding: 36px 40px; border-radius: 10px; margin-bottom: 22px;
+}
+.page-header h1 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+.page-header .sub { font-size: 13px; opacity: .84; line-height: 1.6; }
+.page-header .badge-row { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.badge {
+  padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+  background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3);
+}
+
+/* ── Sections ── */
+.section {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 9px; margin-bottom: 18px; overflow: hidden;
+}
+.sec-head {
+  background: var(--primary); color: #fff;
+  padding: 11px 20px; display: flex;
+  justify-content: space-between; align-items: center;
+  cursor: pointer; user-select: none;
+}
+.sec-head h2 { font-size: 14.5px; font-weight: 600; }
+.sec-head .toggle-icon { font-size: 16px; transition: transform .2s; }
+.sec-head.open .toggle-icon { transform: rotate(0deg); }
+.sec-head.closed .toggle-icon { transform: rotate(-90deg); }
+.sec-body { padding: 20px; }
+.sec-body.hidden { display: none; }
+
+/* ── Formula boxes ── */
+.fbox {
+  background: #f0f5fb; border-left: 4px solid var(--accent);
+  padding: 14px 18px; margin: 12px 0; border-radius: 0 6px 6px 0;
+}
+.fbox-title {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--accent); margin-bottom: 6px;
+}
+.fbox-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+/* ── Tables ── */
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th {
+  background: var(--primary); color: #fff;
+  padding: 8px 10px; text-align: left; font-weight: 500;
+  white-space: nowrap;
+}
+td { padding: 6px 10px; border-bottom: 1px solid #edf0f5; }
+tr:nth-child(even) td { background: #f8fafc; }
+tr:hover td { background: #e8f0fa; }
+.td-r { text-align: right; font-family: monospace; }
+.td-c { text-align: center; }
+.c-acc  { color: var(--accent);  font-weight: 700; }
+.c-ok   { color: var(--success); font-weight: 700; }
+.c-bad  { color: var(--danger);  font-weight: 700; }
+.c-warn { color: var(--warn);    font-weight: 700; }
+tr.sum-row td  { background: #e8f0fa; font-weight: 700; border-top: 2px solid var(--accent); }
+tr.final-row td { background: #e8f5e9; font-weight: 700; }
+
+/* ── Inputs ── */
+input[type="number"], input[type="text"], input[type="email"] {
+  width: 100%; padding: 5px 8px;
+  border: 1px solid var(--border); border-radius: 4px;
+  font-size: 12.5px; font-family: inherit;
+  transition: border-color .18s, box-shadow .18s;
+}
+input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(44,123,182,.15); }
+input[readonly] { background: #f0f4fb; color: var(--accent); font-weight: 700; cursor: default; }
+
+/* ── Param grid ── */
+.param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.param-item label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+
+/* ── Tabs ── */
+.tabs { display: flex; border-bottom: 2px solid var(--border); margin-bottom: 14px; flex-wrap: wrap; }
+.tab-btn {
+  padding: 7px 18px; border: none; background: none;
+  font-size: 13px; color: var(--muted); cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -2px;
+  transition: color .18s, border-color .18s;
+}
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ── Buttons ── */
+.btn {
+  padding: 5px 12px; border: 1px solid var(--border);
+  border-radius: 4px; cursor: pointer; font-size: 12px;
+  font-family: inherit; transition: all .18s;
+}
+.btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn-primary:hover { background: var(--primary); border-color: var(--primary); }
+.btn-del { background: none; color: var(--danger); border-color: #f5c6c6; }
+.btn-del:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+.btn-sm { padding: 3px 7px; font-size: 11px; }
+.btn-reset { background: none; color: var(--muted); border-color: var(--border); }
+.btn-reset:hover { background: var(--bg); }
+
+/* ── Alerts ── */
+.alert { padding: 10px 14px; border-radius: 5px; margin: 10px 0; font-size: 13px; }
+.a-info    { background: #e3f2fd; border-left: 3px solid #1976d2; color: #0d47a1; }
+.a-success { background: #e8f5e9; border-left: 3px solid var(--success); color: #1b5e20; }
+.a-warn    { background: #fff3e0; border-left: 3px solid var(--warn); color: #7f4000; }
+
+/* ── Calculation trace ── */
+.elem-trace {
+  border: 1px solid #d0dcea; border-radius: 8px;
+  margin-bottom: 20px; overflow: hidden;
+}
+.elem-trace-head {
+  background: linear-gradient(90deg, var(--primary), #2c5f8a);
+  color: #fff; padding: 12px 18px; font-weight: 700; font-size: 14.5px;
+}
+.calc-step { margin: 12px; border: 1px solid #e0e8f4; border-radius: 6px; overflow: hidden; }
+.step-head {
+  background: linear-gradient(90deg, #eaf0fb, #f6f9ff);
+  padding: 9px 14px; font-weight: 600; font-size: 12.5px;
+  border-bottom: 1px solid #e0e8f4; color: var(--primary);
+}
+.step-body { padding: 12px 14px; }
+.cline {
+  font-family: "Consolas","Courier New", monospace;
+  font-size: 12.5px; margin: 5px 0;
+  padding: 4px 8px; background: #fafbfc; border-radius: 3px; line-height: 1.55;
+}
+.highlight-ok {
+  background: #e8f5e9; border: 1px solid #a5d6a7;
+  border-radius: 5px; padding: 8px 12px; margin-top: 8px;
+  font-weight: 600; color: #2e7d32; font-size: 13px;
+}
+.highlight-bad {
+  background: #ffebee; border: 1px solid #ef9a9a;
+  border-radius: 5px; padding: 8px 12px; margin-top: 8px;
+  font-weight: 600; color: #c62828; font-size: 13px;
+}
+
+/* ── Badge pill ── */
+.pill {
+  display: inline-block; padding: 2px 9px; border-radius: 12px;
+  font-size: 11.5px; font-weight: 600;
+}
+.pill-ok  { background: #e8f5e9; color: #2e7d32; }
+.pill-bad { background: #ffebee; color: #c62828; }
+
+/* ── Charts grid ── */
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.chart-card { background: #fafbfd; border: 1px solid var(--border); border-radius: 7px; padding: 14px; }
+.chart-card h4 { font-size: 13px; color: var(--primary); margin-bottom: 10px; }
+.chart-wrap { position: relative; height: 280px; }
+
+/* ── References ── */
+.ref-list { list-style: none; counter-reset: refctr; }
+.ref-list li {
+  counter-increment: refctr; padding: 9px 0;
+  border-bottom: 1px solid #edf0f5;
+  padding-left: 34px; position: relative;
+  font-size: 13px; line-height: 1.55;
+}
+.ref-list li::before {
+  content: "[" counter(refctr) "]";
+  position: absolute; left: 0;
+  color: var(--accent); font-weight: 700;
+}
+.cite {
+  color: var(--accent); font-size: 10.5px;
+  vertical-align: super; cursor: help; font-weight: 700;
+}
+
+/* ── Info icon ── */
+.iicon {
+  display: inline-flex; width: 14px; height: 14px;
+  background: var(--accent); color: #fff;
+  border-radius: 50%; font-size: 9px; font-weight: 700;
+  align-items: center; justify-content: center;
+  cursor: help; margin-left: 3px; vertical-align: middle;
+}
+
+@media (max-width: 900px) {
+  .chart-grid { grid-template-columns: 1fr; }
+  .param-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 600px) {
+  .page-header { padding: 20px; }
+  .page-header h1 { font-size: 17px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ NAVIGATION ═══════════════════════════════════════════════════════ -->
+<nav>
+  <ul>
+    <li><a href="#s0">§0 模型概述</a></li>
+    <li><a href="#s1">§1 全局参数</a></li>
+    <li><a href="#s2">§2 元素参数</a></li>
+    <li><a href="#s3">§3 PR 序列</a></li>
+    <li><a href="#s4">§4 NR 序列</a></li>
+    <li><a href="#s5">§5 逐步计算</a></li>
+    <li><a href="#s6">§6 结果汇总</a></li>
+    <li><a href="#s7">§7 可视化</a></li>
+    <li><a href="#s8">§8 文献来源</a></li>
+  </ul>
+</nav>
+
+<!-- ═══ PAGE ══════════════════════════════════════════════════════════════ -->
+<div class="page">
+
+<!-- ── HEADER ── -->
+<div class="page-header">
+  <h1>动态多生命周期 LCA-MFA 耦合模型计算器</h1>
+  <div class="sub">
+    Dynamic Multi-lifecycle LCA-MFA Coupled Model &nbsp;·&nbsp; 废弃阶段多金属元素环境净效益评估<br>
+    双轨制时间解耦算法：<strong>闭环等效假说</strong>（输入端 × l<sub>p</sub>）
+    ＋ <strong>开环链式替代</strong>（输出端 × l<sub>e</sub>）
+  </div>
+  <div class="badge-row">
+    <span class="badge">零后端依赖</span>
+    <span class="badge">参数实时响应</span>
+    <span class="badge">公式可视化</span>
+    <span class="badge">全透明计算追踪</span>
+    <span class="badge">文献标注</span>
+  </div>
+</div>
+
+<!-- ═══ §0  MODEL OVERVIEW ══════════════════════════════════════════════ -->
+<div class="section" id="s0">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§0 &nbsp;模型架构与数学框架</h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+
+<div class="alert a-info">
+  <strong>模型定位：</strong>以单台产品（如智能手机）为功能单位，采用系统扩展法（System Expansion）评估废弃阶段多种金属元素的 LCA 净环境效益。
+  模型底层为"双轨制时间解耦"算法——输入端追溯历史原生投入分摊，输出端预测未来开环替代抵扣。
+  <span class="cite" title="ISO 14044:2006 / Frischknecht et al. 2007 / Weidema 2003">[1,2,3]</span>
+</div>
+
+<h3 style="margin:16px 0 8px;color:var(--primary);font-size:14px;">§0.1 &nbsp;步骤 0 — 元素基准归一化</h3>
+<div class="fbox">
+  <div class="fbox-title">归一化公式 <span class="cite" title="将载体化合物的 LCI 排放因子（kg CO₂eq/kg compound）换算为单位纯元素排放因子">[2]</span></div>
+  $$E_{primary,k} = \frac{E_{primary\_compound,k}}{w_k}, \qquad E_{process,k} = \frac{E_{process\_compound,k}}{w_k}$$
+  <div class="fbox-note">$w_k$：元素 $k$ 在其 LCI 目标化合物中的质量占比（纯小数）</div>
+</div>
+
+<h3 style="margin:16px 0 8px;color:var(--primary);font-size:14px;">§0.2 &nbsp;步骤 1 — 历史循环代数 $i_k$</h3>
+<div class="fbox">
+  <div class="fbox-title">闭环等效假说 <span class="cite" title="以产品微观寿命 l_p 为步长，计算评价产品生产前该元素已完成的完整回收代际数">[4]</span></div>
+  $$i_k = \left\lfloor \frac{T_{produce} - T_{start,k}}{l_p} \right\rfloor \qquad (\text{若结果} < 0 \text{，截断为 } 0)$$
+</div>
+
+<h3 style="margin:16px 0 8px;color:var(--primary);font-size:14px;">§0.3 &nbsp;步骤 2 — 输入端历史负荷分配系数 $f(PR_{i,k})$</h3>
+<div class="fbox">
+  <div class="fbox-title">离散历史世代求和 <span class="cite" title="初始设定 PR_{k,0}=0（代表最初无回收，全原生投入）；世代 m 对应年份 = T_start + m × l_p">[4,5]</span></div>
+  $$f(PR_{i,k}) = \left[\,\sum_{m=0}^{i_k}(1-PR_{k,m})\cdot\prod_{x=m+1}^{i_k}PR_{k,x}\,\right]\cdot\bigl(1-PR_{k,\,i_k+1}\bigr)$$
+  <div class="fbox-note">当 $m+1 > i_k$ 时连乘为空积，取 1.0。$PR_{k,0} = 0$ 强制。</div>
+  $$E_{materialsrecovery,k} = f(PR_{i,k})\cdot E_{primary,k}\cdot q_k^{i_k} + E_{process,k}$$
+</div>
+
+<h3 style="margin:16px 0 8px;color:var(--primary);font-size:14px;">§0.4 &nbsp;步骤 3 — 输出端未来动态抵扣系数 $f(NR_{j,k})$</h3>
+<div class="fbox">
+  <div class="fbox-title">开环链式替代截断级数 <span class="cite" title="t_n = j + n·l_{e,k}；截断项数 N 由产业成熟度判定（j−T_start < l_e → N=1，否则 N=2）">[3,6]</span></div>
+  $$f(NR_{j,k}) = \sum_{n=0}^{N}\left[\prod_{m=0}^{n-1}NR_{k,t_m}\right]\cdot\bigl(1-NR_{k,t_n}\bigr), \qquad t_n = j + n\cdot l_{e,k}$$
+  <div class="fbox-note">截断规则：$(j - T_{start,k}) < l_{e,k}$ → $N=1$（产业刚起步）；$(j - T_{start,k}) \ge l_{e,k}$ → $N=2$（产业已成熟）。当 $n=0$ 时连乘为空积，取 1.0。</div>
+  $$E_{substituted,k} = f(NR_{j,k})\cdot E_{primary,k}\cdot q_k^{i_k+1}$$
+</div>
+
+<h3 style="margin:16px 0 8px;color:var(--primary);font-size:14px;">§0.5 &nbsp;步骤 4 — 单元素净效益</h3>
+<div class="fbox">
+  <div class="fbox-title">净效益核算 <span class="cite" title="E_recovery_unit < 0 表示净环境收益（系统扩展法）">[1]</span></div>
+  $$E_{recovery\_unit,k} = E_{materialsrecovery,k} - E_{substituted,k}$$
+  $$Impact_k = E_{recovery\_unit,k} \cdot M_k$$
+  <div class="fbox-note">$E_{recovery\_unit,k} < 0$：回收产生净环境收益（输出端避免排放 &gt; 输入端原生负荷）。$M_k$：单台产品中元素 $k$ 的纯元素质量（kg）。</div>
+</div>
+
+</div><!-- /sec-body -->
+</div><!-- /s0 -->
+
+<!-- ═══ §1  GLOBAL PARAMETERS ═══════════════════════════════════════════ -->
+<div class="section" id="s1">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§1 &nbsp;全局时间参数 &nbsp;<span style="font-size:11.5px;opacity:.8;">(修改后自动重算)</span></h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+  <div class="param-grid">
+    <div class="param-item">
+      <label>T<sub>produce</sub> &nbsp;— 产品生产年份</label>
+      <input type="number" id="gT" value="2022" min="2000" max="2045" oninput="recalc()">
+    </div>
+    <div class="param-item">
+      <label>l<sub>p</sub> &nbsp;— 产品使用寿命（年）</label>
+      <input type="number" id="gLp" value="3" min="1" max="20" oninput="recalc()">
+    </div>
+    <div class="param-item">
+      <label>j = T<sub>produce</sub> + l<sub>p</sub> &nbsp;— 评价基准年 <span class="iicon" title="自动计算">i</span></label>
+      <input type="number" id="gJ" readonly value="2025">
+    </div>
+  </div>
+  <div class="alert a-info" style="margin-top:12px;">
+    评价基准年 <strong>j</strong> 即产品到达废弃阶段的年份，也是输出端替代效益的起始时间点。
+  </div>
+</div>
+</div>
+
+<!-- ═══ §2  ELEMENT PARAMETERS ══════════════════════════════════════════ -->
+<div class="section" id="s2">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§2 &nbsp;元素特定参数表</h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+  <div class="alert a-info">
+    所有单元格均可直接编辑。E 因子单位需与 w 所对应化合物保持一致（通常 kg CO₂eq / kg compound）。
+    <span class="cite" title="排放因子来源：ecoinvent 3.x / Sprecher et al.2014 / Nuss & Eckelman 2014">[2,7,8]</span>
+  </div>
+  <div class="tbl-wrap">
+    <table id="elemTbl">
+      <thead><tr>
+        <th>元素 k</th><th>载体化合物</th>
+        <th>T<sub>start</sub></th><th>l<sub>e</sub> (yr)</th>
+        <th>M (kg)</th><th>w</th><th>q</th>
+        <th>E<sub>primary,cmp</sub></th><th>E<sub>process,cmp</sub></th>
+        <th>文献来源</th><th>操作</th>
+      </tr></thead>
+      <tbody id="elemBody"></tbody>
+    </table>
+  </div>
+  <div style="margin-top:10px;display:flex;gap:8px;">
+    <button class="btn btn-primary" onclick="addElem()">+ 新增元素</button>
+    <button class="btn btn-reset" onclick="resetDefaults()">↺ 恢复默认</button>
+  </div>
+</div>
+</div>
+
+<!-- ═══ §3  PR SERIES ════════════════════════════════════════════════════ -->
+<div class="section" id="s3">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§3 &nbsp;物理回收率序列 PR<sub>k,t</sub></h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+  <div class="alert a-info">
+    <strong>世代-年份映射：</strong>世代 <em>m</em> 对应年份 = T<sub>start</sub> + m × l<sub>p</sub>。
+    世代 0 由模型内部强制设为 0（初始无回收），无需填写。表中按年份录入，建议覆盖 i<sub>k</sub>+2 个世代。
+    <span class="cite" title="PR 数据来源：UNEP 2013 / Graedel et al. 2011">[6,9]</span>
+  </div>
+  <div class="tabs" id="prTabs"></div>
+  <div id="prPanels"></div>
+</div>
+</div>
+
+<!-- ═══ §4  NR SERIES ════════════════════════════════════════════════════ -->
+<div class="section" id="s4">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§4 &nbsp;宏观精炼废料掺比序列 NR<sub>k,t</sub></h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+  <div class="alert a-info">
+    <strong>年份确定方式：</strong>t<sub>n</sub> = j + n × l<sub>e,k</sub>（n = 0,1,...,N）。填入模型实际查询的年份，
+    未查询到的年份取 0。建议至少填写 t<sub>0</sub>、t<sub>1</sub>、t<sub>2</sub> 三个节点。
+  </div>
+  <div class="tabs" id="nrTabs"></div>
+  <div id="nrPanels"></div>
+</div>
+</div>
+
+<!-- ═══ §5  CALCULATION TRACE ═══════════════════════════════════════════ -->
+<div class="section" id="s5">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§5 &nbsp;逐元素计算过程（全透明追踪）</h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+  <div id="traceBox"></div>
+</div>
+</div>
+
+<!-- ═══ §6  RESULTS ══════════════════════════════════════════════════════ -->
+<div class="section" id="s6">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§6 &nbsp;计算结果汇总</h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+  <div id="resultsBox"></div>
+</div>
+</div>
+
+<!-- ═══ §7  CHARTS ═══════════════════════════════════════════════════════ -->
+<div class="section" id="s7">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§7 &nbsp;可视化图表</h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+  <div class="chart-grid">
+    <div class="chart-card">
+      <h4>① 输入端负荷 vs ② 输出端抵扣（单位排放）</h4>
+      <div class="chart-wrap"><canvas id="ch1"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h4>④ 净效益单元值 E<sub>recovery_unit</sub></h4>
+      <div class="chart-wrap"><canvas id="ch2"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h4>④ 总环境影响 Impact<sub>k</sub> = E<sub>recovery_unit</sub> × M</h4>
+      <div class="chart-wrap"><canvas id="ch3"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h4>中间系数对比：f(PR) &amp; f(NR) &amp; i<sub>k</sub> &amp; N</h4>
+      <div class="chart-wrap"><canvas id="ch4"></canvas></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ═══ §8  REFERENCES ═══════════════════════════════════════════════════ -->
+<div class="section" id="s8">
+<div class="sec-head open" onclick="toggleSec(this)">
+  <h2>§8 &nbsp;文献来源</h2>
+  <span class="toggle-icon">▼</span>
+</div>
+<div class="sec-body">
+<ol class="ref-list">
+  <li>
+    <strong>ISO 14044:2006</strong>. <em>Environmental management — Life cycle assessment — Requirements and guidelines</em>. International Organization for Standardization, Geneva.
+  </li>
+  <li>
+    <strong>Frischknecht, R., Jungbluth, N., Althaus, H.-J., et al. (2007)</strong>. Overview and Methodology. <em>ecoinvent report No. 1</em>. Swiss Centre for Life Cycle Inventories, Dübendorf, CH. [ecoinvent 3.x 数据库排放因子来源]
+  </li>
+  <li>
+    <strong>Weidema, B.P. (2003)</strong>. Market information in life cycle assessment. <em>Environmental Project No. 863</em>. Danish Environmental Protection Agency. [系统扩展法与开环替代方法论基础]
+  </li>
+  <li>
+    <strong>Allacker, K., Mathieux, F., Pennington, D., Pant, R. (2017)</strong>. The search for an appropriate end-of-life formula for the purpose of the European Commission Environmental Footprint initiative. <em>International Journal of Life Cycle Assessment</em>, 22(9), 1441–1458. [输入端历史分摊方法]
+  </li>
+  <li>
+    <strong>Graedel, T.E., Allwood, J., Birat, J.-P., et al. (2011)</strong>. <em>Recycling Rates of Metals — A Status Report</em>. United Nations Environment Programme (UNEP), Paris. [PR 序列历史数据参考]
+  </li>
+  <li>
+    <strong>UNEP (2013)</strong>. <em>Metal Recycling: Opportunities, Limits, Infrastructure</em>. Report of the Working Group on the Global Metal Flows to the International Resource Panel. UNEP. [NR 序列预测基准 &amp; 截断方法论]
+  </li>
+  <li>
+    <strong>Nuss, P. &amp; Eckelman, M.J. (2014)</strong>. Life Cycle Assessment of Metals: A Scientific Synthesis. <em>PLOS ONE</em>, 9(7), e101298. [Co、Li 等金属原生排放因子]
+  </li>
+  <li>
+    <strong>Sprecher, B., Xiao, Y., Walton, A., et al. (2014)</strong>. Life Cycle Inventory Data and Environmental Metrics for the Production of Rare Earth Elements. <em>ACS Sustainable Chemistry &amp; Engineering</em>, 2(7), 1429–1437. [Nd/REE 原生排放因子]
+  </li>
+  <li>
+    <strong>Kim, H.C., Wallington, T.J., Arsenault, R., et al. (2016)</strong>. Cradle-to-Gate Emissions from a Commercial Electric Vehicle Li-Ion Battery. <em>Environmental Science &amp; Technology</em>, 50(14), 7715–7722. [Li 电池材料 LCI]
+  </li>
+</ol>
+<div class="alert a-warn" style="margin-top:14px;font-size:12px;">
+  <strong>注意：</strong>内置示例参数（E<sub>primary</sub>、E<sub>process</sub>、w、M 等）仅供演示，数值为教学示例量级。
+  实际研究请从 ecoinvent 3.x 数据库或上列原始文献获取经过审计的清单数据，并根据具体产品系统边界重新定义各元素参数。
+</div>
+</div>
+</div>
+
+</div><!-- /page -->
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     JAVASCRIPT CORE
+═══════════════════════════════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §A  DATA MODEL
+// ─────────────────────────────────────────────────────────────────────────────
+
+const DEFAULTS = {
+  elements: [
+    { name:'Co', compound:'LiCoO₂', T_start:2015, l_e:15, M:0.005,  w:0.2024, q:1.0, E_prim:65.0,  E_proc:5.0,  ref:'Nuss & Eckelman (2014) [7]' },
+    { name:'Li', compound:'LiCoO₂', T_start:2012, l_e:10, M:0.002,  w:0.1878, q:1.0, E_prim:12.0,  E_proc:2.5,  ref:'Kim et al. (2016) [9]' },
+    { name:'Nd', compound:'Nd₂O₃',  T_start:2018, l_e:20, M:0.001,  w:0.8573, q:1.0, E_prim:35.0,  E_proc:8.0,  ref:'Sprecher et al. (2014) [8]' },
+  ],
+  PR: {
+    'Co': [ {year:2018,rate:.30},{year:2021,rate:.50},{year:2024,rate:.65},{year:2027,rate:.75},{year:2030,rate:.80} ],
+    'Li': [ {year:2015,rate:.20},{year:2018,rate:.40},{year:2021,rate:.55},{year:2024,rate:.68},{year:2027,rate:.75} ],
+    'Nd': [ {year:2021,rate:.15},{year:2024,rate:.35},{year:2027,rate:.50} ],
+  },
+  NR: {
+    'Co': [ {year:2025,rate:.25},{year:2040,rate:.40},{year:2055,rate:.55} ],
+    'Li': [ {year:2025,rate:.30},{year:2035,rate:.45},{year:2045,rate:.60} ],
+    'Nd': [ {year:2025,rate:.10},{year:2045,rate:.25},{year:2065,rate:.40} ],
+  }
+};
+
+// Deep-clone working copies
+let elems = JSON.parse(JSON.stringify(DEFAULTS.elements));
+let PRdata = JSON.parse(JSON.stringify(DEFAULTS.PR));
+let NRdata = JSON.parse(JSON.stringify(DEFAULTS.NR));
+
+// Ensure PR/NR keys match element names
+function syncSeriesKeys() {
+  elems.forEach(el => {
+    if (!PRdata[el.name]) PRdata[el.name] = [];
+    if (!NRdata[el.name]) NRdata[el.name] = [];
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §B  UI HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function toggleSec(header) {
+  const body = header.nextElementSibling;
+  const icon = header.querySelector('.toggle-icon');
+  const isOpen = header.classList.contains('open');
+  header.classList.toggle('open', !isOpen);
+  header.classList.toggle('closed', isOpen);
+  body.classList.toggle('hidden', isOpen);
+  icon.textContent = isOpen ? '▶' : '▼';
+}
+
+function switchTab(tabsId, panelsId, idx) {
+  document.querySelectorAll('#' + tabsId + ' .tab-btn')
+    .forEach((b,i) => b.classList.toggle('active', i === idx));
+  document.querySelectorAll('#' + panelsId + ' .tab-panel')
+    .forEach((p,i) => p.classList.toggle('active', i === idx));
+}
+
+function f4(v)  { return isFinite(v) ? v.toFixed(4)  : 'N/A'; }
+function f6(v)  { return isFinite(v) ? v.toFixed(6)  : 'N/A'; }
+function f2(v)  { return isFinite(v) ? v.toFixed(2)  : 'N/A'; }
+function fsc(v) { return isFinite(v) ? v.toExponential(4) : 'N/A'; }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §C  ELEMENT TABLE RENDERING
+// ─────────────────────────────────────────────────────────────────────────────
+
+function renderElemTable() {
+  const tbody = document.getElementById('elemBody');
+  tbody.innerHTML = elems.map((el, idx) => `
+    <tr>
+      <td><input type="text"   value="${el.name}"     style="width:52px"   onchange="updElem(${idx},'name',this.value);  fullRefresh()"></td>
+      <td><input type="text"   value="${el.compound}" style="width:78px"   onchange="updElem(${idx},'compound',this.value)"></td>
+      <td><input type="number" value="${el.T_start}"  style="width:68px"   onchange="updElem(${idx},'T_start',+this.value); recalc()"></td>
+      <td><input type="number" value="${el.l_e}"      style="width:58px"   onchange="updElem(${idx},'l_e',+this.value);    recalc()"></td>
+      <td><input type="number" value="${el.M}"  step="0.0001" style="width:78px" onchange="updElem(${idx},'M',+this.value); recalc()"></td>
+      <td><input type="number" value="${el.w}"  step="0.0001" style="width:68px" onchange="updElem(${idx},'w',+this.value); recalc()"></td>
+      <td><input type="number" value="${el.q}"  step="0.01"   style="width:55px" onchange="updElem(${idx},'q',+this.value); recalc()"></td>
+      <td><input type="number" value="${el.E_prim}" step="0.1" style="width:78px" onchange="updElem(${idx},'E_prim',+this.value); recalc()"></td>
+      <td><input type="number" value="${el.E_proc}" step="0.1" style="width:78px" onchange="updElem(${idx},'E_proc',+this.value); recalc()"></td>
+      <td><input type="text"   value="${el.ref}"      style="width:140px"  onchange="updElem(${idx},'ref',this.value)"></td>
+      <td><button class="btn btn-del btn-sm" onclick="removeElem(${idx})">删除</button></td>
+    </tr>`).join('');
+}
+
+function updElem(idx, key, val) { elems[idx][key] = val; }
+
+function addElem() {
+  const nm = 'El' + (elems.length + 1);
+  elems.push({ name:nm, compound:'—', T_start:2015, l_e:15, M:0.001, w:0.5, q:1.0, E_prim:10.0, E_proc:2.0, ref:'' });
+  PRdata[nm] = [];  NRdata[nm] = [];
+  fullRefresh();
+}
+
+function removeElem(idx) {
+  if (elems.length <= 1) { alert('至少保留一个元素'); return; }
+  const nm = elems[idx].name;
+  delete PRdata[nm]; delete NRdata[nm];
+  elems.splice(idx, 1);
+  fullRefresh();
+}
+
+function resetDefaults() {
+  if (!confirm('恢复所有参数为默认示例值？')) return;
+  elems   = JSON.parse(JSON.stringify(DEFAULTS.elements));
+  PRdata  = JSON.parse(JSON.stringify(DEFAULTS.PR));
+  NRdata  = JSON.parse(JSON.stringify(DEFAULTS.NR));
+  document.getElementById('gT').value  = '2022';
+  document.getElementById('gLp').value = '3';
+  fullRefresh();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §D  PR / NR SERIES RENDERING
+// ─────────────────────────────────────────────────────────────────────────────
+
+function renderSeries(dataObj, tabsId, panelsId, key) {
+  const tabsEl   = document.getElementById(tabsId);
+  const panelsEl = document.getElementById(panelsId);
+
+  tabsEl.innerHTML = elems.map((el,i) =>
+    `<button class="tab-btn${i===0?' active':''}" onclick="switchTab('${tabsId}','${panelsId}',${i})">${el.name}</button>`
+  ).join('');
+
+  const T_produce = parseInt(document.getElementById('gT').value) || 2022;
+  const l_p       = parseInt(document.getElementById('gLp').value) || 3;
+
+  panelsEl.innerHTML = elems.map((el, i) => {
+    const rows = dataObj[el.name] || [];
+    const isPR = key === 'PR';
+    const genCol = isPR
+      ? `<th title="(year − T_start) / l_p">世代 m<br><small>(计算值)</small></th>`
+      : `<th title="建议填写 j + n×l_e 对应年份">推荐年份 t<sub>n</sub><br><small>(参考)</small></th>`;
+
+    const rowsHtml = rows.map((row, j) => {
+      let extra = '';
+      if (isPR) {
+        const gen = (row.year - el.T_start) / l_p;
+        extra = `<td class="td-c" style="color:var(--muted);font-size:11.5px">${Number.isInteger(gen) ? 'gen ' + gen : gen.toFixed(2) + ' (非整代)'}</td>`;
+      } else {
+        const T_calc = (parseInt(document.getElementById('gT').value)||2022) + (parseInt(document.getElementById('gLp').value)||3);
+        extra = `<td class="td-c" style="color:var(--muted);font-size:11.5px">${T_calc} + n×${el.l_e}</td>`;
+      }
+      return `<tr>
+        <td><input type="number" value="${row.year}" style="width:80px"
+             onchange="upd${key}('${el.name}',${j},'year',+this.value); recalc()"></td>
+        <td><input type="number" value="${row.rate}" step="0.01" min="0" max="1" style="width:75px"
+             onchange="upd${key}('${el.name}',${j},'rate',+this.value); recalc()"></td>
+        ${extra}
+        <td><button class="btn btn-del btn-sm" onclick="delSeriesRow('${key}','${el.name}',${j})">×</button></td>
+      </tr>`;
+    }).join('');
+
+    return `<div class="tab-panel${i===0?' active':''}">
+      <table style="width:auto;min-width:360px;">
+        <thead><tr><th>年份</th><th>比率 (0~1)</th>${genCol}<th>删除</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="addSeriesRow('${key}','${el.name}')">+ 新增行</button>
+    </div>`;
+  }).join('');
+}
+
+function addSeriesRow(key, nm) {
+  const data = key === 'PR' ? PRdata : NRdata;
+  data[nm] = data[nm] || [];
+  const rows = data[nm];
+  const lastY = rows.length ? rows[rows.length-1].year + 3 : 2025;
+  rows.push({ year: lastY, rate: 0 });
+  renderAllSeries(); recalc();
+}
+
+function delSeriesRow(key, nm, idx) {
+  const data = key === 'PR' ? PRdata : NRdata;
+  data[nm].splice(idx, 1);
+  renderAllSeries(); recalc();
+}
+
+function updPR(nm, idx, k, v) { PRdata[nm][idx][k] = v; }
+function updNR(nm, idx, k, v) { NRdata[nm][idx][k] = v; }
+
+function renderAllSeries() {
+  renderSeries(PRdata, 'prTabs', 'prPanels', 'PR');
+  renderSeries(NRdata, 'nrTabs', 'nrPanels', 'NR');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §E  CORE CALCULATION ENGINE
+// ─────────────────────────────────────────────────────────────────────────────
+
+function calcElem(el, T_produce, l_p, j) {
+  // Step 0: normalize
+  const E_prim_n = el.E_prim / el.w;
+  const E_proc_n = el.E_proc / el.w;
+
+  // Step 1: i_k
+  const i_k = Math.max(0, Math.floor((T_produce - el.T_start) / l_p));
+
+  // --- Step 2: f(PR) ---
+  const prRows = (PRdata[el.name] || []);
+  const prMap  = {};
+  prRows.forEach(r => { prMap[r.year] = r.rate; });
+
+  function pr(gen) {
+    if (gen <= 0) return 0.0;
+    return prMap[el.T_start + gen * l_p] || 0.0;
+  }
+
+  const genTable = [];
+  let sumTerm = 0.0;
+  for (let m = 0; m <= i_k; m++) {
+    const pr_m = pr(m);
+    const prodTerms = [];
+    let prodInner = 1.0;
+    for (let x = m + 1; x <= i_k; x++) {
+      const pv = pr(x);
+      prodTerms.push({ x, year: el.T_start + x * l_p, val: pv });
+      prodInner *= pv;
+    }
+    const contrib = (1 - pr_m) * prodInner;
+    sumTerm += contrib;
+    genTable.push({ m, year: m === 0 ? '—' : el.T_start + m * l_p, pr_m, one_minus: 1 - pr_m, prodTerms, prodInner, contrib });
+  }
+
+  const pr_next_gen  = i_k + 1;
+  const pr_next_year = el.T_start + pr_next_gen * l_p;
+  const pr_next      = pr(pr_next_gen);
+  const f_PR = sumTerm * (1 - pr_next);
+  const E_mat = f_PR * E_prim_n * Math.pow(el.q, i_k) + E_proc_n;
+
+  // --- Step 3: f(NR) ---
+  const maturity = j - el.T_start;
+  const N = maturity < el.l_e ? 1 : 2;
+
+  const nrRows = (NRdata[el.name] || []);
+  const nrMap  = {};
+  nrRows.forEach(r => { nrMap[r.year] = r.rate; });
+  function nr(year) { return nrMap[year] || 0.0; }
+
+  const nrTable = [];
+  let f_NR = 0.0;
+  for (let n = 0; n <= N; n++) {
+    const t_n = j + n * el.l_e;
+    const prodTerms = [];
+    let prodOuter = 1.0;
+    for (let m = 0; m < n; m++) {
+      const t_m = j + m * el.l_e;
+      const nv  = nr(t_m);
+      prodTerms.push({ m, t_m, val: nv });
+      prodOuter *= nv;
+    }
+    const nr_tn  = nr(t_n);
+    const contrib = prodOuter * (1 - nr_tn);
+    f_NR += contrib;
+    nrTable.push({ n, t_n, nr_tn, prodOuter, prodTerms, contrib });
+  }
+
+  const E_sub  = f_NR * E_prim_n * Math.pow(el.q, i_k + 1);
+  const E_net  = E_mat - E_sub;
+  const impact = E_net * el.M;
+
+  return {
+    el, E_prim_n, E_proc_n, i_k,
+    genTable, sumTerm, pr_next, pr_next_gen, pr_next_year,
+    f_PR, E_mat,
+    maturity, N, nrTable, f_NR, E_sub,
+    E_net, impact
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §F  RENDER CALCULATION TRACE
+// ─────────────────────────────────────────────────────────────────────────────
+
+function renderTrace(r, l_p) {
+  const el = r.el;
+  const j  = parseInt(document.getElementById('gJ').value);
+  const T  = j - l_p;
+
+  // ── helper: format product chain for inner product ──
+  function fmtProd(terms, fallback) {
+    if (terms.length === 0) return `<span style="color:var(--muted)">1.0000 (空积)</span>`;
+    return terms.map(t => `PR<sub>${t.year}</sub>=${f4(t.val)}`).join(' × ')
+           + ' = ' + f4(terms.reduce((a,t) => a * t.val, 1));
+  }
+  function fmtNrProd(terms) {
+    if (terms.length === 0) return `<span style="color:var(--muted)">1.0000 (空积)</span>`;
+    return terms.map(t => `NR(${t.t_m})=${f4(t.val)}`).join(' × ')
+           + ' = ' + f4(terms.reduce((a,t) => a * t.val, 1));
+  }
+
+  const netClass = r.E_net < 0 ? 'c-ok' : 'c-bad';
+  const impClass = r.impact  < 0 ? 'c-ok' : 'c-bad';
+
+  return `
+<div class="elem-trace">
+  <div class="elem-trace-head">
+    元素 ${el.name} &nbsp;（载体化合物：${el.compound}）
+    <span style="font-size:12px;font-weight:400;margin-left:16px;opacity:.85">
+      T<sub>start</sub>=${el.T_start} &nbsp;·&nbsp; l<sub>e</sub>=${el.l_e} yr
+      &nbsp;·&nbsp; M=${el.M} kg &nbsp;·&nbsp; w=${el.w} &nbsp;·&nbsp; q=${el.q}
+    </span>
+  </div>
+
+  <!-- ── Step 0 ── -->
+  <div class="calc-step" style="margin:12px">
+    <div class="step-head">步骤 0 — 元素基准归一化</div>
+    <div class="step-body">
+      <table style="width:auto">
+        <tr>
+          <td>E<sub>primary,k</sub></td><td>=</td>
+          <td>E<sub>primary,cmp</sub> / w = ${f2(el.E_prim)} / ${el.w}</td>
+          <td>=</td><td class="c-acc td-r">${f4(r.E_prim_n)} &nbsp;kg CO₂eq / kg ${el.name}</td>
+        </tr>
+        <tr>
+          <td>E<sub>process,k</sub></td><td>=</td>
+          <td>E<sub>process,cmp</sub> / w = ${f2(el.E_proc)} / ${el.w}</td>
+          <td>=</td><td class="c-acc td-r">${f4(r.E_proc_n)} &nbsp;kg CO₂eq / kg ${el.name}</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── Step 1 ── -->
+  <div class="calc-step" style="margin:12px">
+    <div class="step-head">步骤 1 — 历史循环代数 i<sub>k</sub></div>
+    <div class="step-body">
+      <div class="cline">
+        i<sub>k</sub> = ⌊ (T<sub>produce</sub> − T<sub>start</sub>) / l<sub>p</sub> ⌋
+        = ⌊ (${T} − ${el.T_start}) / ${l_p} ⌋
+        = ⌊ ${f4((T - el.T_start) / l_p)} ⌋
+        = <strong class="c-acc">${r.i_k}</strong>
+        ${r.i_k === 0 && (T - el.T_start) < 0 ? '&nbsp;<span style="color:var(--warn)">(负值截断为 0)</span>' : ''}
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px">
+        解读：产品生产前，元素 ${el.name} 在宏观层面已完成 <strong>${r.i_k}</strong> 次完整的跨代回收循环。
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Step 2 ── -->
+  <div class="calc-step" style="margin:12px">
+    <div class="step-head">步骤 2 — 输入端历史负荷分配系数 f(PR)</div>
+    <div class="step-body">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px">
+        世代映射：gen m → 年份 = ${el.T_start} + m × ${l_p} &nbsp;·&nbsp; gen 0 强制 PR = 0
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr>
+            <th>世代 m</th><th>年份</th><th>PR<sub>m</sub></th>
+            <th>(1 − PR<sub>m</sub>)</th>
+            <th>∏<sub>x=m+1</sub><sup>i<sub>k</sub></sup> PR<sub>x</sub></th>
+            <th>贡献 = (1−PR<sub>m</sub>) × ∏</th>
+          </tr></thead>
+          <tbody>
+            ${r.genTable.map(row => `
+            <tr>
+              <td class="td-c">${row.m}</td>
+              <td class="td-c">${row.year}</td>
+              <td class="td-r">${f4(row.pr_m)}</td>
+              <td class="td-r">${f4(row.one_minus)}</td>
+              <td style="font-size:12px">${fmtProd(row.prodTerms)}</td>
+              <td class="td-r c-acc">${f4(row.contrib)}</td>
+            </tr>`).join('')}
+            <tr class="sum-row">
+              <td colspan="5" style="text-align:right">括号内总和 Σ =</td>
+              <td class="td-r">${f4(r.sumTerm)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cline" style="margin-top:10px">
+        PR<sub>i<sub>k</sub>+1</sub> = PR<sub>gen ${r.pr_next_gen}</sub>
+        = PR[年份 ${r.pr_next_year}]
+        = <strong>${f4(r.pr_next)}</strong>
+      </div>
+      <div class="cline">
+        f(PR) = ${f4(r.sumTerm)} × (1 − ${f4(r.pr_next)})
+        = ${f4(r.sumTerm)} × ${f4(1 - r.pr_next)}
+        = <strong class="c-acc">${f4(r.f_PR)}</strong>
+      </div>
+      <div class="cline">
+        E<sub>materialsrecovery</sub>
+        = f(PR) × E<sub>primary</sub> × q<sup>i<sub>k</sub></sup> + E<sub>process</sub>
+        = ${f4(r.f_PR)} × ${f4(r.E_prim_n)} × ${el.q}<sup>${r.i_k}</sup> + ${f4(r.E_proc_n)}
+        = ${f4(r.f_PR * r.E_prim_n * Math.pow(el.q, r.i_k))} + ${f4(r.E_proc_n)}
+        = <strong class="c-acc">${f4(r.E_mat)}</strong> kg CO₂eq / kg ${el.name}
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Step 3 ── -->
+  <div class="calc-step" style="margin:12px">
+    <div class="step-head">步骤 3 — 输出端未来动态抵扣系数 f(NR)</div>
+    <div class="step-body">
+      <div class="cline">
+        产业成熟度：j − T<sub>start</sub> = ${j} − ${el.T_start} = <strong>${r.maturity}</strong>
+        &nbsp;&nbsp; l<sub>e</sub> = ${el.l_e}
+        &nbsp;&nbsp; ${r.maturity} ${r.maturity < el.l_e ? '&lt;' : '≥'} ${el.l_e}
+        &nbsp;→&nbsp; <strong class="c-acc">N = ${r.N}</strong>
+        <span style="color:var(--muted);font-size:12px">
+          (${r.N===1 ? '产业刚起步：截断 1 项' : '产业已成熟：截断 2 项'})
+        </span>
+      </div>
+      <div class="tbl-wrap" style="margin-top:10px">
+        <table>
+          <thead><tr>
+            <th>n</th>
+            <th>t<sub>n</sub> = j + n·l<sub>e</sub></th>
+            <th>NR(t<sub>n</sub>)</th>
+            <th>∏<sub>m=0</sub><sup>n−1</sup> NR(t<sub>m</sub>)</th>
+            <th>贡献 = ∏ × (1 − NR(t<sub>n</sub>))</th>
+          </tr></thead>
+          <tbody>
+            ${r.nrTable.map(row => `
+            <tr>
+              <td class="td-c">${row.n}</td>
+              <td class="td-c">${row.t_n}</td>
+              <td class="td-r">${f4(row.nr_tn)}</td>
+              <td style="font-size:12px">${fmtNrProd(row.prodTerms)}</td>
+              <td class="td-r c-acc">${f4(row.contrib)}</td>
+            </tr>`).join('')}
+            <tr class="sum-row">
+              <td colspan="4" style="text-align:right">f(NR) = Σ贡献 =</td>
+              <td class="td-r">${f4(r.f_NR)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cline" style="margin-top:10px">
+        E<sub>substituted</sub>
+        = f(NR) × E<sub>primary</sub> × q<sup>i<sub>k</sub>+1</sup>
+        = ${f4(r.f_NR)} × ${f4(r.E_prim_n)} × ${el.q}<sup>${r.i_k+1}</sup>
+        = <strong class="c-acc">${f4(r.E_sub)}</strong> kg CO₂eq / kg ${el.name}
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Step 4 ── -->
+  <div class="calc-step" style="margin:12px">
+    <div class="step-head">步骤 4 — 单元素净效益</div>
+    <div class="step-body">
+      <div class="cline">
+        E<sub>recovery_unit</sub> = E<sub>materialsrecovery</sub> − E<sub>substituted</sub>
+        = ${f4(r.E_mat)} − ${f4(r.E_sub)}
+        = <strong class="${netClass}">${f4(r.E_net)}</strong> kg CO₂eq / kg ${el.name}
+      </div>
+      <div class="cline">
+        Impact = E<sub>recovery_unit</sub> × M
+        = ${f4(r.E_net)} × ${el.M}
+        = <strong class="${impClass}">${fsc(r.impact)}</strong> kg CO₂eq / 台
+      </div>
+      <div class="${r.E_net < 0 ? 'highlight-ok' : 'highlight-bad'}">
+        ${r.E_net < 0
+          ? `✓ 净环境收益：回收 1 kg <strong>${el.name}</strong> 可避免
+             <strong>${f4(Math.abs(r.E_net))}</strong> kg CO₂eq 净排放
+             （输出端替代效益 > 输入端历史原生负荷）`
+          : `⚠ 净环境负担：当前参数下回收 1 kg <strong>${el.name}</strong> 产生
+             <strong>${f4(r.E_net)}</strong> kg CO₂eq 净排放
+             （输入端历史原生负荷 > 输出端替代效益）`}
+      </div>
+    </div>
+  </div>
+
+</div>`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §G  RENDER SUMMARY TABLE
+// ─────────────────────────────────────────────────────────────────────────────
+
+function renderSummary(results) {
+  const total = results.reduce((s, r) => s + r.impact, 0);
+  const rows = results.map(r => {
+    const nc = r.E_net  < 0 ? 'c-ok' : 'c-bad';
+    const ic = r.impact < 0 ? 'c-ok' : 'c-bad';
+    const pil = r.impact < 0
+      ? `<span class="pill pill-ok">${fsc(r.impact)}</span>`
+      : `<span class="pill pill-bad">+${fsc(r.impact)}</span>`;
+    return `<tr>
+      <td><strong>${r.el.name}</strong></td>
+      <td>${r.el.compound}</td>
+      <td class="td-r">${r.el.M}</td>
+      <td class="td-c c-acc">${r.i_k}</td>
+      <td class="td-r">${f4(r.f_PR)}</td>
+      <td class="td-r">${f4(r.E_mat)}</td>
+      <td class="td-c c-acc">${r.N}</td>
+      <td class="td-r">${f4(r.f_NR)}</td>
+      <td class="td-r">${f4(r.E_sub)}</td>
+      <td class="td-r ${nc}">${f4(r.E_net)}</td>
+      <td class="td-r">${pil}</td>
+    </tr>`;
+  }).join('');
+
+  return `
+  <div class="tbl-wrap">
+    <table>
+      <thead><tr>
+        <th>元素</th><th>化合物</th><th>M (kg)</th>
+        <th>① i<sub>k</sub></th>
+        <th>② f(PR)</th><th>② E<sub>mat</sub></th>
+        <th>③ N</th>
+        <th>③ f(NR)</th><th>③ E<sub>sub</sub></th>
+        <th>④ E<sub>recovery_unit</sub></th>
+        <th>④ Impact (kg CO₂eq)</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr>
+        <td colspan="10" style="text-align:right;font-weight:700;padding:9px 10px">
+          所有元素 Impact 之和 =
+        </td>
+        <td class="td-r ${total < 0 ? 'c-ok' : 'c-bad'}" style="font-size:13.5px;font-weight:700;padding:9px 10px">
+          ${fsc(total)} kg CO₂eq
+        </td>
+      </tr></tfoot>
+    </table>
+  </div>
+  <div class="alert ${total < 0 ? 'a-success' : 'a-warn'}" style="margin-top:12px">
+    <strong>综合评估：</strong>在当前参数设定下，废弃阶段对该产品所有列出金属的环境影响合计为
+    <strong>${fsc(total)} kg CO₂eq / 台</strong>。
+    ${total < 0
+      ? '✓ 废弃阶段整体产生净环境收益——回收再利用替代原生开采的效益超过了历史原生负荷与回收工艺排放之和。'
+      : '⚠ 废弃阶段整体存在净环境负担——建议提高 PR 或 NR 比率，或延长 l_e 以改善结果。'}
+  </div>`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §H  CHARTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+const chartInst = {};
+
+function mkBar(id, labels, datasets, yLabel, extra) {
+  const ctx = document.getElementById(id).getContext('2d');
+  if (chartInst[id]) chartInst[id].destroy();
+  chartInst[id] = new Chart(ctx, {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'top', labels: { font: { size: 11 }, boxWidth: 12 } },
+        tooltip: {
+          callbacks: {
+            label: c => ` ${c.dataset.label}: ${isFinite(c.raw) ? c.raw.toFixed(4) : c.raw}`
+          }
+        }
+      },
+      scales: {
+        y: { title: { display: true, text: yLabel, font: { size: 11 } },
+             grid:  { color: '#edf0f5' } },
+        x: { grid: { display: false } }
+      },
+      ...extra
+    }
+  });
+}
+
+function updateCharts(results) {
+  if (typeof Chart === 'undefined') return;
+  const labels = results.map(r => r.el.name);
+  const E_mat  = results.map(r => r.E_mat);
+  const E_sub  = results.map(r => r.E_sub);
+  const E_net  = results.map(r => r.E_net);
+  const impacts = results.map(r => r.impact);
+  const f_PR   = results.map(r => r.f_PR);
+  const f_NR   = results.map(r => r.f_NR);
+  const ik     = results.map(r => r.i_k);
+  const N      = results.map(r => r.N);
+
+  const netBg  = E_net.map(v => v < 0 ? 'rgba(39,174,96,.75)'  : 'rgba(192,57,43,.75)');
+  const impBg  = impacts.map(v => v < 0 ? 'rgba(39,174,96,.75)' : 'rgba(192,57,43,.75)');
+
+  // Chart 1: E_mat vs E_sub
+  mkBar('ch1', labels,
+    [
+      { label:'E_materialsrecovery（输入端负荷）', data:E_mat,  backgroundColor:'rgba(217,95,2,.75)',  borderColor:'#D95F02', borderWidth:1 },
+      { label:'E_substituted（输出端抵扣）',       data:E_sub,  backgroundColor:'rgba(27,158,119,.75)', borderColor:'#1B9E77', borderWidth:1 }
+    ],
+    'kg CO₂eq / kg 元素'
+  );
+
+  // Chart 2: E_net
+  mkBar('ch2', labels,
+    [{ label:'E_recovery_unit', data:E_net, backgroundColor:netBg, borderWidth:1 }],
+    'kg CO₂eq / kg 元素'
+  );
+
+  // Chart 3: Impact
+  mkBar('ch3', labels,
+    [{ label:'Impact (kg CO₂eq/台)', data:impacts, backgroundColor:impBg, borderWidth:1 }],
+    'kg CO₂eq / 台'
+  );
+
+  // Chart 4: f(PR), f(NR), i_k, N
+  mkBar('ch4', labels,
+    [
+      { label:'f(PR)',  data:f_PR, backgroundColor:'rgba(117,112,179,.75)', borderColor:'#7570B3', borderWidth:1 },
+      { label:'f(NR)',  data:f_NR, backgroundColor:'rgba(230,97,1,.75)',    borderColor:'#E66101', borderWidth:1 },
+      { label:'i_k',   data:ik,   backgroundColor:'rgba(44,123,182,.55)',   borderColor:' #2c7bb6', borderWidth:1 },
+      { label:'N (截断)', data:N, backgroundColor:'rgba(166,206,227,.7)',   borderColor:'#6baed6', borderWidth:1 }
+    ],
+    '无量纲'
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §I  MAIN RECALCULATE
+// ─────────────────────────────────────────────────────────────────────────────
+
+function recalc() {
+  const T_produce = parseInt(document.getElementById('gT').value)  || 2022;
+  const l_p       = parseInt(document.getElementById('gLp').value) || 3;
+  const j = T_produce + l_p;
+  document.getElementById('gJ').value = j;
+
+  if (!elems.length) {
+    document.getElementById('traceBox').innerHTML   = '<div class="alert a-warn">请在 §2 中添加至少一个元素。</div>';
+    document.getElementById('resultsBox').innerHTML = '';
+    return;
+  }
+
+  let results;
+  try {
+    results = elems.map(el => calcElem(el, T_produce, l_p, j));
+  } catch (e) {
+    document.getElementById('traceBox').innerHTML = `<div class="alert a-warn">计算错误：${e.message}</div>`;
+    return;
+  }
+
+  // Traces
+  document.getElementById('traceBox').innerHTML = results.map(r => renderTrace(r, l_p)).join('');
+
+  // Summary
+  document.getElementById('resultsBox').innerHTML = renderSummary(results);
+
+  // Charts
+  updateCharts(results);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §J  FULL REFRESH (when element list changes)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function fullRefresh() {
+  syncSeriesKeys();
+  renderElemTable();
+  renderAllSeries();
+  recalc();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// §K  INITIALISE
+// ─────────────────────────────────────────────────────────────────────────────
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Render KaTeX in static formula boxes
+  if (typeof renderMathInElement !== 'undefined') {
+    renderMathInElement(document.querySelector('.page'), {
+      delimiters: [
+        { left: '$$', right: '$$', display: true  },
+        { left: '$',  right: '$',  display: false }
+      ],
+      throwOnError: false
+    });
+  }
+
+  // Bootstrap all UI components and run initial calculation
+  fullRefresh();
+});
+</script>
+</body>
+</html>
